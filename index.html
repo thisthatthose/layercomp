@@ -4,7 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>레이어 합성기</title>
+<title>DaijouComp</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#232b37">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@500;700;900&display=swap" rel="stylesheet">
@@ -567,6 +571,9 @@ async function restoreState(){
 }
 render();hb();
 restoreState().catch(()=>{ok=false}).then(()=>{ready=true;setS(ok?'자동 저장 켜짐 (이 기기 브라우저에 보관)':'이 환경에서는 자동 저장을 쓸 수 없어요',ok);if(ok&&KEYS.some(k=>has(L[k])))scheduleSave()});
+/* ---------- 앱 설치 · 오프라인 (서비스워커) ---------- */
+if('serviceWorker' in navigator&&location.protocol!=='file:')
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
 </html>
