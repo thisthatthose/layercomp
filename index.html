@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<!-- 앱 버전: GitHub에 새로 올릴 때 이 숫자만 올리면 설치된 앱이 업데이트를 알아챕니다 -->
+<meta name="app-version" content="3.4.0">
 <title>DaijouComp</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#232b37">
@@ -187,12 +189,24 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;cursor:grab}canvas:
   .trow{gap:8px}.fonts,.cycs{gap:5px}.fk{font-size:14px}
 }
 @media(max-width:370px){.sq{width:40px;font-size:9.5px;letter-spacing:-.5px}.vis{width:46px}.szk{--d:36px;width:40px}.strip{padding-left:13px;padding-right:8px}.zk small{font-size:8.5px}}
+/* ---------- 버전 · 업데이트 알림 ---------- */
+.ver{font:400 10.5px/1 var(--f-num);color:#8a97a8;background:none;border:1px solid #2a3340;border-radius:5px;padding:3px 6px;cursor:pointer;letter-spacing:0}
+.ver:hover{color:#cfd8e3;border-color:#3a4658}
+.ver.new{color:#05231e;background:#5eead4;border-color:#109a87}
+.upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;transform:translate(-50%,140%);display:flex;align-items:center;gap:12px;max-width:calc(100% - 24px);padding:9px 9px 9px 15px;border-radius:12px;background:linear-gradient(#232b37,#151a21);color:#e9eef4;border:1px solid #0a0d11;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 8px 24px rgba(0,0,0,.35);font-size:12.5px;transition:transform .25s ease;white-space:nowrap}
+.upd.show{transform:translate(-50%,0)}
+.upd .m{overflow:hidden;text-overflow:ellipsis}
+.upd .m b{font-weight:600;color:var(--lcd)}
+.upd button{flex:none;height:34px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:500}
+.upd .go{padding:0 14px;background:linear-gradient(#5eead4,#22c3ae);color:#05231e;border:1px solid #109a87;font-weight:600}
+.upd .x{width:30px;background:none;border:0;color:#8a97a8;font-size:15px}
+.upd.info .go{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="bar">
-  <h1><span><b>Daijou</b>Comp</span></h1>
+  <h1><span><b>Daijou</b>Comp</span><button class="ver" id="ver" type="button" title="눌러서 새 버전 확인">v</button></h1>
   <div class="out"><span>출력</span>
     <select id="out-width" aria-label="출력 너비"><option value="150" selected>150px</option><option value="180">180px</option><option value="200">200px</option></select>
     <select id="out-ratio" aria-label="출력 비율"><option value="1:1" selected>1:1</option><option value="3:4">3:4</option></select>
@@ -228,6 +242,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;cursor:grab}canvas:
     </div>
   </section>
 </main>
+<div class="upd" id="upd" role="status" aria-live="polite"><span class="m" id="upd-msg"></span><button class="go" id="upd-go" type="button">업데이트</button><button class="x" id="upd-x" type="button" aria-label="닫기">✕</button></div>
 <script>
 const $=(i)=>document.getElementById(i);
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),PW=350,PH=175;
@@ -594,8 +609,44 @@ async function restoreState(){
 renderRecent();render();hb();
 restoreState().catch(()=>{ok=false}).then(()=>{ready=true;if(ok&&KEYS.some(k=>has(L[k])))scheduleSave()});
 /* ---------- 앱 설치 · 오프라인 (서비스워커) ---------- */
+let swReg=null;
 if('serviceWorker' in navigator&&location.protocol!=='file:')
-  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r}).catch(()=>{}));
+
+/* ---------- 업데이트 확인: GitHub의 index.html 버전과 비교 ---------- */
+const APP_VER=(document.querySelector('meta[name=app-version]')||{}).content||'0';
+$('ver').textContent='v'+APP_VER;
+let newVer=null,checking=false,lastCheck=0,updT=null;
+function showUpd(msg,canGo){
+  clearTimeout(updT);$('upd-msg').innerHTML=msg;$('upd').classList.toggle('info',!canGo);$('upd').classList.add('show');
+  if(!canGo)updT=setTimeout(hideUpd,2600);
+}
+function hideUpd(){$('upd').classList.remove('show')}
+async function checkUpdate(manual){
+  if(checking||location.protocol==='file:')return;
+  if(!manual&&Date.now()-lastCheck<5*60*1000)return;
+  checking=true;lastCheck=Date.now();
+  try{
+    const r=await fetch('index.html?check='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;
+    const m=(await r.text()).match(/name="app-version"\s+content="([^"]+)"/);if(!m)throw 0;
+    if(swReg)swReg.update().catch(()=>{});
+    if(m[1]!==APP_VER){newVer=m[1];$('ver').classList.add('new');$('ver').textContent='v'+APP_VER+' → v'+newVer;
+      showUpd(`새 버전 <b>v${newVer}</b>이 있어요`,true)}
+    else if(manual)showUpd(`최신 버전이에요 <b>v${APP_VER}</b>`,false);
+  }catch(e){if(manual)showUpd('지금은 확인할 수 없어요 (인터넷 연결 확인)',false)}
+  finally{checking=false}
+}
+async function applyUpdate(){
+  $('upd-go').disabled=true;$('upd-msg').textContent='업데이트 중…';
+  try{await saveNow()}catch(e){}
+  try{if(swReg)await swReg.update()}catch(e){}
+  location.reload();
+}
+$('upd-go').onclick=applyUpdate;$('upd-x').onclick=hideUpd;
+$('ver').onclick=()=>newVer?showUpd(`새 버전 <b>v${newVer}</b>이 있어요`,true):checkUpdate(true);
+window.addEventListener('load',()=>setTimeout(()=>checkUpdate(false),2500));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate(false)});
+window.addEventListener('online',()=>{lastCheck=0;checkUpdate(false)});
 </script>
 </body>
 </html>
